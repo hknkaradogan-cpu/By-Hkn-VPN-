@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">By-Hkn VPN</string>
+    <color name="hkn_bg">#0B1020</color>
+    <color name="hkn_card">#151C33</color>
+    <color name="hkn_accent">#00D18F</color>
+    <color name="hkn_red">#FF4D5E</color>
+    <color name="hkn_text">#EAF0FF</color>
+    <color name="hkn_muted">#8A94B8</color>
+    <color name="hkn_icon_bg">#0B1020</color>
+
+    <style name="ByHknTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/hkn_bg</item>
+        <item name="android:statusBarColor">@color/hkn_bg</item>
+        <item name="android:navigationBarColor">@color/hkn_bg</item>
+        <item name="android:colorAccent">@color/hkn_accent</item>
+        <item name="android:textColorPrimary">@color/hkn_text</item>
+    </style>
+</resources>

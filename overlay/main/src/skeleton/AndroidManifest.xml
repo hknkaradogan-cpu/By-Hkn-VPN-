@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- By-Hkn VPN - skeleton flavor manifest (engine: ics-openvpn, GPLv2) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:label="@string/app"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/byhkn_network"
+        tools:replace="android:label,android:icon,android:roundIcon"
+        tools:ignore="AllowBackup,GoogleAppIndexingWarning">
+
+        <activity
+            android:name="com.byhkn.vpn.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:theme="@style/ByHknTheme"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Notification taps open "<package>.activities.MainActivity" -->
+        <activity-alias
+            android:name="com.byhkn.vpn.activities.MainActivity"
+            android:exported="false"
+            android:targetActivity="com.byhkn.vpn.MainActivity" />
+
+        <activity
+            android:exported="true"
+            android:name=".activities.NotImplemented"
+            tools:ignore="ExportedActivity" />
+
+        <activity-alias
+            android:exported="true"
+            android:name=".activities.LogWindow"
+            android:targetActivity=".activities.NotImplemented" />
+
+        <activity-alias
+            android:exported="true"
+            android:name=".activities.Req"
+            android:targetActivity=".activities.NotImplemented" />
+    </application>
+</manifest>
