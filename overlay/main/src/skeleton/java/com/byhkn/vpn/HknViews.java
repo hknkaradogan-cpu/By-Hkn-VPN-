@@ -19,7 +19,8 @@ import java.util.Random;
 /** Custom drawn views for the HKN VPN look. */
 public class HknViews {
 
-    public static final int BLUE = Color.parseColor("#1E9BFF");
+    public static final int BLUE = Color.parseColor("#FFC21A"); // accent (gold)
+    public static final int GOLD = Color.parseColor("#FFC21A");
     public static final int GREEN = Color.parseColor("#2BFF6E");
     public static final int ORANGE = Color.parseColor("#FFB020");
 
@@ -146,7 +147,7 @@ public class HknViews {
             // body
             p.setStyle(Paint.Style.FILL);
             p.setShader(new RadialGradient(cx, cy - r * 0.3f, r * 1.2f,
-                    Color.parseColor("#1B2A3A"), Color.parseColor("#05080F"), Shader.TileMode.CLAMP));
+                    Color.parseColor("#2A2418"), Color.parseColor("#050403"), Shader.TileMode.CLAMP));
             c.drawCircle(cx, cy, r, p);
             p.setShader(null);
             // ring

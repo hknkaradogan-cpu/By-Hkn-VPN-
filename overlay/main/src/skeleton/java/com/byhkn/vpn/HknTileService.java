@@ -14,7 +14,7 @@ import de.blinkt.openvpn.core.IOpenVPNServiceInternal;
 import de.blinkt.openvpn.core.OpenVPNService;
 import de.blinkt.openvpn.core.VpnStatus;
 
-/** Quick Settings tile: shows whether HKN VPN is on, tap to turn on/off. */
+/** Quick Settings tile: shows whether AKREX VPN is on, tap to turn on/off. */
 public class HknTileService extends TileService implements VpnStatus.StateListener {
 
     private volatile ConnectionStatus level = ConnectionStatus.LEVEL_NOTCONNECTED;
@@ -73,7 +73,7 @@ public class HknTileService extends TileService implements VpnStatus.StateListen
         if (t == null) return;
         boolean on = level == ConnectionStatus.LEVEL_CONNECTED;
         t.setState(on ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-        t.setLabel("HKN VPN");
+        t.setLabel("AKREX VPN");
         if (Build.VERSION.SDK_INT >= 29)
             t.setSubtitle(on ? "Bağlı" : isConnecting() ? "Bağlanıyor" : "Kapalı");
         t.updateTile();

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app">HKN VPN</string>
+    <string name="app">AKREX VPN</string>
     <color name="hkn_bg">#020B22</color>
     <color name="hkn_card">#0B1733</color>
     <color name="hkn_accent">#00D18F</color>

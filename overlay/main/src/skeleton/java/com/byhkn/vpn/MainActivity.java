@@ -61,7 +61,7 @@ import de.blinkt.openvpn.core.ProfileManager;
 import de.blinkt.openvpn.core.VPNLaunchHelper;
 import de.blinkt.openvpn.core.VpnStatus;
 
-public class MainActivity extends Activity implements VpnStatus.StateListener {
+public class MainActivity extends Activity implements VpnStatus.StateListener, VpnStatus.ByteCountListener {
 
     public static final String EXTRA_AUTOCONNECT = "com.byhkn.vpn.AUTOCONNECT";
     private static final int REQ_VPN = 70;
@@ -70,22 +70,22 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
     private static final String AUTO = "__auto__";
     private static final List<String> TOP = Arrays.asList("TR", "US", "DE", "GB", "NL", "FR", "JP", "KR", "CA", "RU");
 
-    private static final int BG = Color.parseColor("#020B22");
-    private static final int CARD = Color.parseColor("#0B1733");
-    private static final int STROKE = Color.parseColor("#1E3A6E");
-    private static final int TEXT = Color.parseColor("#EAF0FF");
-    private static final int MUTED = Color.parseColor("#8A94B8");
+    private static final int BG = Color.parseColor("#000000");
+    private static final int GOLD = Color.parseColor("#FFC21A");
+    private static final int GOLD_DIM = Color.parseColor("#9C7414");
+    private static final int TEXT = Color.parseColor("#F5F0E6");
+    private static final int MUTED = Color.parseColor("#A89A7C");
 
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     // home
     private HknViews.PowerButton power;
-    private LinearLayout pill, countryList;
-    private TextView pillTitle, pillSub, selLabel, listHint;
-    private ImageView pillIcon;
+    private LinearLayout countryList, autoBtn;
+    private TextView pillTitle, pillSub, selName, listHint, autoRow, tvTime, tvDown, tvUp;
+    private long lastBytesAt = 0;
     // pages
     private FrameLayout content;
-    private View pageHome, pageSpeed, pageHistory, pageAbout;
+    private View pageHome, pageServers, pageStats, pageSettings;
     private final List<LinearLayout> tabs = new ArrayList<>();
     private LinearLayout historyList;
     private TextView spPing, spDown, spIp;
@@ -123,9 +123,8 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         public void run() {
             if (level == ConnectionStatus.LEVEL_CONNECTED && connectedAt > 0) {
                 long s = (System.currentTimeMillis() - connectedAt) / 1000;
-                pillSub.setText(String.format(Locale.US, "%s  •  %02d:%02d:%02d",
-                        current != null ? current.country + " " + current.ip : "Güvenli bağlantı",
-                        s / 3600, (s / 60) % 60, s % 60));
+                tvTime.setText(String.format(Locale.US, "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60));
+                pillSub.setText(current != null ? ServerRepository.flag(current.countryCode) + " " + current.country + " • " + current.ip : "Güvenli bağlantı");
                 ui.postDelayed(this, 1000);
             }
         }
@@ -163,11 +162,13 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         i.setAction(OpenVPNService.START_SERVICE);
         bindService(i, conn, Context.BIND_AUTO_CREATE);
         VpnStatus.addStateListener(this);
+        VpnStatus.addByteCountListener(this);
     }
 
     @Override
     protected void onStop() {
         VpnStatus.removeStateListener(this);
+        VpnStatus.removeByteCountListener(this);
         try {
             unbindService(conn);
         } catch (Exception ignored) {
@@ -206,7 +207,15 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
         d.setCornerRadius(dp(radiusDp));
-        if (stroke != 0) d.setStroke(dp(1.5f), stroke);
+        if (stroke != 0) d.setStroke(dp(1.6f), stroke);
+        return d;
+    }
+
+    private GradientDrawable goldBox(float radiusDp) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#1A1408"), Color.parseColor("#050505")});
+        d.setCornerRadius(dp(radiusDp));
+        d.setStroke(dp(1.8f), GOLD_DIM);
         return d;
     }
 
@@ -222,28 +231,52 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         setContentView(root);
 
         pageHome = buildHome();
-        pageSpeed = buildSpeed();
-        pageHistory = buildHistory();
-        pageAbout = buildAbout();
-        for (View v : new View[]{pageHome, pageSpeed, pageHistory, pageAbout})
+        pageServers = buildServers();
+        pageStats = buildStats();
+        pageSettings = buildSettings();
+        for (View v : new View[]{pageHome, pageServers, pageStats, pageSettings})
             content.addView(v, new FrameLayout.LayoutParams(-1, -1));
         showPage(0);
     }
 
-    private View header() {
-        FrameLayout h = new FrameLayout(this);
-        h.setPadding(dp(14), dp(8), dp(14), dp(4));
-        ImageView menu = icon(R.drawable.hkn_ic_menu, Color.WHITE, 30);
+    /** Hero art (from the AKREX design) with our live power button placed over its button. */
+    private View hero() {
+        FrameLayout f = new FrameLayout(this) {
+            @Override
+            protected void onMeasure(int w, int h) {
+                int width = MeasureSpec.getSize(w);
+                int height = width * 940 / 941;
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+            }
+
+            @Override
+            protected void onLayout(boolean c, int l, int t, int r, int b) {
+                int w = r - l;
+                int size = (int) (w * 0.47f);
+                int cx = w / 2, cy = (int) (w * 735f / 941f);
+                power.layout(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+                getChildAt(0).layout(0, 0, w, b - t);
+                View menu = getChildAt(2), shield = getChildAt(3);
+                menu.layout((int) (w * .03f), (int) (w * .02f), (int) (w * .15f), (int) (w * .12f));
+                shield.layout((int) (w * .85f), (int) (w * .01f), (int) (w * .98f), (int) (w * .14f));
+            }
+        };
+        ImageView art = new ImageView(this);
+        art.setImageResource(R.drawable.akrex_hero);
+        art.setScaleType(ImageView.ScaleType.FIT_XY);
+        f.addView(art);
+        power = new HknViews.PowerButton(this);
+        power.setOnClickListener(v -> onPowerClicked());
+        int s = (int) (getResources().getDisplayMetrics().widthPixels * 0.47f);
+        f.addView(power, new FrameLayout.LayoutParams(s, s));
+        View menu = new View(this);
         menu.setOnClickListener(v -> showPage(3));
-        h.addView(menu, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START | Gravity.CENTER_VERTICAL));
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.hkn_logo);
-        logo.setAdjustViewBounds(true);
-        h.addView(logo, new FrameLayout.LayoutParams(-2, dp(74), Gravity.CENTER));
-        ImageView gear = icon(R.drawable.hkn_ic_gear, Color.WHITE, 30);
-        gear.setOnClickListener(v -> settingsDialog());
-        h.addView(gear, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.END | Gravity.CENTER_VERTICAL));
-        return h;
+        f.addView(menu);
+        View shield = new View(this);
+        shield.setOnClickListener(v -> showPage(2));
+        f.addView(shield);
+        return f;
     }
 
     private View buildHome() {
@@ -252,84 +285,100 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         sv.addView(col);
-        col.addView(header());
+        col.addView(hero());
 
-        FrameLayout map = new FrameLayout(this);
-        map.addView(new HknViews.NetworkBackground(this), new FrameLayout.LayoutParams(-1, -1));
-        power = new HknViews.PowerButton(this);
-        power.setOnClickListener(v -> onPowerClicked());
-        map.addView(power, new FrameLayout.LayoutParams(dp(250), dp(250), Gravity.CENTER));
-        col.addView(map, new LinearLayout.LayoutParams(-1, dp(290)));
-
-        // status pill
-        pill = new LinearLayout(this);
-        pill.setOrientation(LinearLayout.VERTICAL);
-        pill.setGravity(Gravity.CENTER);
-        pill.setPadding(dp(16), dp(10), dp(16), dp(10));
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER);
-        pillIcon = icon(R.drawable.hkn_ic_shield, HknViews.GREEN, 24);
-        top.addView(pillIcon);
-        pillTitle = text("Bağlantı hazır", 20, HknViews.GREEN, true);
-        pillTitle.setPadding(dp(8), 0, 0, 0);
-        top.addView(pillTitle);
-        pill.addView(top);
-        pillSub = text("VPN'e bağlanmak için butona tıklayın", 13.5f, TEXT, false);
+        pillTitle = text("Bağlantı hazır", 17, GOLD, true);
+        pillTitle.setGravity(Gravity.CENTER);
+        col.addView(pillTitle, new LinearLayout.LayoutParams(-1, -2));
+        pillSub = text("Bağlanmak için butona dokun", 13, MUTED, false);
         pillSub.setGravity(Gravity.CENTER);
-        pill.addView(pillSub);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
-        plp.setMargins(dp(46), dp(-18), dp(46), 0);
-        col.addView(pill, plp);
+        pillSub.setPadding(dp(16), 0, dp(16), dp(8));
+        col.addView(pillSub, new LinearLayout.LayoutParams(-1, -2));
 
-        // server card
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(box(CARD, STROKE, 22));
-        card.setPadding(dp(16), dp(14), dp(16), dp(10));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
-        clp.setMargins(dp(12), dp(18), dp(12), dp(16));
-        col.addView(card, clp);
+        // server selector + fastest button
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(dp(12), dp(4), dp(12), dp(4));
+        LinearLayout sel = new LinearLayout(this);
+        sel.setGravity(Gravity.CENTER_VERTICAL);
+        sel.setBackground(goldBox(20));
+        sel.setPadding(dp(12), dp(10), dp(10), dp(10));
+        sel.addView(icon(R.drawable.hkn_ic_globe, GOLD, 34));
+        LinearLayout selCol = new LinearLayout(this);
+        selCol.setOrientation(LinearLayout.VERTICAL);
+        selCol.setPadding(dp(10), 0, 0, 0);
+        selCol.addView(text("Sunucu Seçin", 13, TEXT, false));
+        selName = text("⚡ En Hızlı", 17, TEXT, true);
+        selName.setSingleLine(true);
+        selCol.addView(selName);
+        sel.addView(selCol, new LinearLayout.LayoutParams(0, -2, 1));
+        sel.addView(text("⌄", 20, TEXT, true));
+        sel.setOnClickListener(v -> showPage(1));
+        row.addView(sel, new LinearLayout.LayoutParams(0, dp(76), 1.7f));
 
-        LinearLayout ch = new LinearLayout(this);
-        ch.setGravity(Gravity.CENTER_VERTICAL);
-        ch.addView(icon(R.drawable.hkn_ic_globe, Color.WHITE, 26));
-        TextView t = text("Sunucu Seçin", 18, TEXT, true);
-        t.setPadding(dp(10), 0, 0, 0);
-        ch.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        selLabel = text("⚡ En Hızlı  ⌄", 16, TEXT, false);
-        selLabel.setPadding(dp(8), dp(6), dp(4), dp(6));
-        selLabel.setOnClickListener(v -> select(AUTO));
-        ch.addView(selLabel);
-        card.addView(ch);
+        autoBtn = new LinearLayout(this);
+        autoBtn.setGravity(Gravity.CENTER);
+        autoBtn.setPadding(dp(8), 0, dp(8), 0);
+        autoBtn.addView(text("⚡", 26, GOLD, true));
+        TextView at = text("En Hızlı\nSunucu", 14, TEXT, true);
+        at.setPadding(dp(6), 0, 0, 0);
+        autoBtn.addView(at);
+        autoBtn.setOnClickListener(v -> select(AUTO));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, dp(76), 1f);
+        alp.setMargins(dp(10), 0, 0, 0);
+        row.addView(autoBtn, alp);
+        col.addView(row);
 
-        View div = new View(this);
-        div.setBackgroundColor(STROKE);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(1));
-        dlp.setMargins(0, dp(12), 0, dp(4));
-        card.addView(div, dlp);
+        // live stats
+        LinearLayout stats = new LinearLayout(this);
+        stats.setBackground(goldBox(22));
+        stats.setPadding(dp(6), dp(12), dp(6), dp(12));
+        tvTime = statCol(stats, R.drawable.hkn_ic_history, "Bağlantı Süresi", "00:00:00", GOLD, GOLD);
+        tvDown = statCol(stats, R.drawable.hkn_ic_down, "İndirme Hızı", "0.00", Color.parseColor("#6EC8FF"), GOLD);
+        tvUp = statCol(stats, R.drawable.hkn_ic_up, "Yükleme Hızı", "0.00", HknViews.GREEN, HknViews.GREEN);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.setMargins(dp(12), dp(10), dp(12), dp(10));
+        col.addView(stats, slp);
 
-        countryList = new LinearLayout(this);
-        countryList.setOrientation(LinearLayout.VERTICAL);
-        card.addView(countryList);
-        listHint = text("Sunucular yükleniyor…", 13, MUTED, false);
-        listHint.setGravity(Gravity.CENTER);
-        listHint.setPadding(0, dp(10), 0, dp(4));
-        listHint.setOnClickListener(v -> loadServers(true));
-        card.addView(listHint);
+        ImageView footer = new ImageView(this);
+        footer.setImageResource(R.drawable.akrex_footer);
+        footer.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+        flp.setMargins(dp(30), dp(4), dp(30), dp(10));
+        col.addView(footer, flp);
         return sv;
+    }
+
+    private TextView statCol(LinearLayout parent, int ic, String label, String value, int valueColor, int iconColor) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER);
+        c.addView(icon(ic, iconColor, 26));
+        TextView l = text(label, 12.5f, TEXT, false);
+        l.setGravity(Gravity.CENTER);
+        l.setPadding(0, dp(4), 0, dp(2));
+        c.addView(l);
+        TextView v = text(value, 19, valueColor, true);
+        v.setGravity(Gravity.CENTER);
+        c.addView(v);
+        if (parent.getChildCount() > 0) {
+            View d = new View(this);
+            d.setBackgroundColor(GOLD_DIM);
+            parent.addView(d, new LinearLayout.LayoutParams(dp(1), -1));
+        }
+        parent.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+        return v;
     }
 
     private View buildNav() {
         LinearLayout nav = new LinearLayout(this);
-        nav.setBackground(box(Color.parseColor("#081430"), STROKE, 26));
-        nav.setPadding(dp(4), dp(6), dp(4), dp(6));
-        String[] names = {"Ana Sayfa", "Hız Testi", "Bağlantı Geçmişi", "Hakkında"};
-        int[] icons = {R.drawable.hkn_ic_home, R.drawable.hkn_ic_bars, R.drawable.hkn_ic_history, R.drawable.hkn_ic_info};
+        nav.setPadding(dp(8), dp(6), dp(8), dp(10));
+        String[] names = {"Ana Sayfa", "Sunucular", "İstatistikler", "Ayarlar"};
+        int[] icons = {R.drawable.hkn_ic_home, R.drawable.hkn_ic_servers, R.drawable.hkn_ic_bars, R.drawable.hkn_ic_gear};
         for (int i = 0; i < 4; i++) {
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.setGravity(Gravity.CENTER);
-            tab.setPadding(0, dp(6), 0, dp(6));
+            tab.setPadding(0, dp(8), 0, dp(8));
             tab.addView(icon(icons[i], Color.WHITE, 28));
             TextView tl = text(names[i], 12, Color.WHITE, false);
             tl.setGravity(Gravity.CENTER);
@@ -337,28 +386,29 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
             tab.addView(tl);
             final int idx = i;
             tab.setOnClickListener(v -> showPage(idx));
-            nav.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            nav.addView(tab, lp);
             tabs.add(tab);
         }
-        FrameLayout wrap = new FrameLayout(this);
-        wrap.setPadding(dp(10), dp(4), dp(10), dp(10));
-        wrap.addView(nav);
-        return wrap;
+        return nav;
     }
 
     private void showPage(int idx) {
-        View[] pages = {pageHome, pageSpeed, pageHistory, pageAbout};
+        View[] pages = {pageHome, pageServers, pageStats, pageSettings};
         for (int i = 0; i < pages.length; i++)
             pages[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
         for (int i = 0; i < tabs.size(); i++) {
             LinearLayout tab = tabs.get(i);
             boolean on = i == idx;
-            int c = on ? HknViews.BLUE : Color.WHITE;
+            int c = on ? GOLD : Color.WHITE;
             ((ImageView) tab.getChildAt(0)).setColorFilter(c, PorterDuff.Mode.SRC_IN);
             TextView tl = (TextView) tab.getChildAt(1);
             tl.setTextColor(c);
             tl.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            tab.setBackground(on ? box(Color.parseColor("#0E2350"), HknViews.BLUE, 22) : null);
+            GradientDrawable d = goldBox(16);
+            if (on) d.setStroke(dp(2.2f), GOLD);
+            tab.setBackground(d);
         }
         if (idx == 2) renderHistory();
     }
@@ -366,9 +416,12 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
     private LinearLayout pageColumn(String title) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(header());
-        TextView t = text(title, 22, TEXT, true);
-        t.setPadding(dp(20), dp(10), dp(20), dp(10));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.akrex_hero);
+        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        col.addView(logo, new LinearLayout.LayoutParams(-1, dp(120)));
+        TextView t = text(title, 22, GOLD, true);
+        t.setPadding(dp(20), dp(12), dp(20), dp(8));
         col.addView(t);
         return col;
     }
@@ -376,7 +429,7 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
     private LinearLayout card(LinearLayout parent) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(box(CARD, STROKE, 20));
+        c.setBackground(goldBox(20));
         c.setPadding(dp(18), dp(16), dp(18), dp(16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(dp(14), dp(6), dp(14), dp(10));
@@ -388,51 +441,80 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         Button b = new Button(this);
         b.setText(s);
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(Color.BLACK);
         b.setTextSize(16);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(box(Color.parseColor("#1565E0"), HknViews.BLUE, 16));
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#FFD54A"), Color.parseColor("#C98A00")});
+        d.setCornerRadius(dp(16));
+        b.setBackground(d);
         return b;
+    }
+
+    private Button darkButton(String s) {
+        Button b = bigButton(s);
+        b.setTextColor(GOLD);
+        b.setBackground(goldBox(16));
+        return b;
+    }
+
+    private void addButton(LinearLayout col, Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
+        lp.setMargins(dp(14), dp(6), dp(14), dp(6));
+        col.addView(b, lp);
     }
 
     private TextView statRow(LinearLayout card, String label) {
         LinearLayout r = new LinearLayout(this);
         r.setPadding(0, dp(8), 0, dp(8));
         r.addView(text(label, 16, MUTED, false), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView v = text("—", 20, TEXT, true);
+        TextView v = text("—", 20, GOLD, true);
         r.addView(v);
         card.addView(r);
         return v;
     }
 
-    private View buildSpeed() {
+    private View buildServers() {
         ScrollView sv = new ScrollView(this);
-        LinearLayout col = pageColumn("Hız Testi");
+        LinearLayout col = pageColumn("Sunucular");
         sv.addView(col);
         LinearLayout c = card(col);
+        TextView auto = text("⚡  En Hızlı Sunucu (otomatik)", 17, TEXT, true);
+        auto.setPadding(dp(4), dp(8), dp(4), dp(12));
+        auto.setOnClickListener(v -> select(AUTO));
+        autoRow = auto;
+        c.addView(auto);
+        countryList = new LinearLayout(this);
+        countryList.setOrientation(LinearLayout.VERTICAL);
+        c.addView(countryList);
+        listHint = text("Sunucular yükleniyor…", 13, MUTED, false);
+        listHint.setGravity(Gravity.CENTER);
+        listHint.setPadding(0, dp(10), 0, dp(4));
+        listHint.setOnClickListener(v -> loadServers(true));
+        c.addView(listHint);
+        return sv;
+    }
+
+    private View buildStats() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = pageColumn("İstatistikler");
+        sv.addView(col);
+        LinearLayout c = card(col);
+        c.addView(text("Hız Testi", 18, TEXT, true));
         spPing = statRow(c, "Ping");
         spDown = statRow(c, "İndirme hızı");
         spIp = statRow(c, "Görünen IP / Konum");
         spIp.setTextSize(15);
         spStart = bigButton("Testi Başlat");
         spStart.setOnClickListener(v -> runSpeedTest());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(54));
-        lp.setMargins(dp(14), dp(10), dp(14), dp(10));
-        col.addView(spStart, lp);
-        TextView n = text("VPN açıkken test, VPN üzerinden yapılır. Görünen konum, bağlandığın ülkeyi gösterir.", 13, MUTED, false);
-        n.setPadding(dp(20), dp(4), dp(20), dp(20));
-        col.addView(n);
-        return sv;
-    }
-
-    private View buildHistory() {
-        ScrollView sv = new ScrollView(this);
-        LinearLayout col = pageColumn("Bağlantı Geçmişi");
-        sv.addView(col);
+        addButton(col, spStart);
+        TextView h = text("Bağlantı Geçmişi", 18, GOLD, true);
+        h.setPadding(dp(20), dp(16), dp(20), dp(4));
+        col.addView(h);
         historyList = new LinearLayout(this);
         historyList.setOrientation(LinearLayout.VERTICAL);
         col.addView(historyList);
-        TextView clear = text("Geçmişi temizle", 15, HknViews.BLUE, false);
+        TextView clear = text("Geçmişi temizle", 15, GOLD, false);
         clear.setPadding(dp(20), dp(12), dp(20), dp(24));
         clear.setOnClickListener(v -> {
             prefs().edit().remove("history").apply();
@@ -442,50 +524,53 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         return sv;
     }
 
-    private View buildAbout() {
+    private View buildSettings() {
         ScrollView sv = new ScrollView(this);
-        LinearLayout col = pageColumn("Hakkında");
+        LinearLayout col = pageColumn("Ayarlar");
         sv.addView(col);
+        Button up = bigButton("Güncellemeleri kontrol et");
+        up.setOnClickListener(x -> Updater.check(this, true));
+        addButton(col, up);
+        Button rf = darkButton("Sunucu listesini yenile");
+        rf.setOnClickListener(x -> {
+            loadServers(true);
+            showPage(1);
+        });
+        addButton(col, rf);
+        Button nt = darkButton("Bildirim ayarları");
+        nt.setOnClickListener(x -> {
+            Intent i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS");
+            i.putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+            startActivity(i);
+        });
+        addButton(col, nt);
+        Button gh = darkButton("GitHub sayfası");
+        gh.setOnClickListener(x -> startActivity(new Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://github.com/hknkaradogan-cpu/By-Hkn-VPN-"))));
+        addButton(col, gh);
+
         LinearLayout c = card(col);
         ImageView ic = new ImageView(this);
         ic.setImageResource(R.mipmap.ic_launcher);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(110), dp(110));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(96), dp(96));
         ilp.gravity = Gravity.CENTER_HORIZONTAL;
         c.addView(ic, ilp);
-        TextView v = text("HKN VPN  •  Sürüm " + BuildConfig.VERSION_NAME, 17, TEXT, true);
+        TextView v = text("AKREX VPN  •  Sürüm " + BuildConfig.VERSION_NAME, 17, GOLD, true);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(10), 0, dp(6));
         c.addView(v);
-        TextView d = text("Tamamen ücretsiz ve reklamsız bir By-Hkn projesi.\n\n"
-                + "Sunucular: VPN Gate gönüllü ağı (Tsukuba Üniversitesi). Gönüllü sunucular olduğu için hız değişebilir; "
-                + "bağlanmazsa başka ülke seç.\n\nVPN motoru: OpenVPN for Android (GPLv2).", 14, MUTED, false);
-        c.addView(d);
-        Button up = bigButton("Güncellemeleri kontrol et");
-        up.setOnClickListener(x -> Updater.check(this, true));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
-        lp.setMargins(dp(14), dp(10), dp(14), dp(6));
-        col.addView(up, lp);
-        Button gh = bigButton("GitHub sayfası");
-        gh.setBackground(box(CARD, STROKE, 16));
-        gh.setOnClickListener(x -> startActivity(new Intent(Intent.ACTION_VIEW,
-                Uri.parse("https://github.com/hknkaradogan-cpu/By-Hkn-VPN-"))));
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, dp(52));
-        lp2.setMargins(dp(14), dp(6), dp(14), dp(24));
-        col.addView(gh, lp2);
+        c.addView(text("Güvenli • Özgür • Hızlı. Tamamen ücretsiz ve reklamsız.\n\n"
+                + "İpucu: Bildirim panelini aşağı çekip kalem simgesine dokun, \"AKREX VPN\" düğmesini "
+                + "Hızlı Ayarlar'a ekle; VPN'i oradan açıp kapatabilirsin.\n\n"
+                + "Sunucular: VPN Gate gönüllü ağı (Tsukuba Üniversitesi). Hız sunucuya göre değişir; "
+                + "bağlanmazsa başka ülke seç.\nVPN motoru: OpenVPN for Android (GPLv2).", 14, MUTED, false));
+        ImageView footer = new ImageView(this);
+        footer.setImageResource(R.drawable.akrex_footer);
+        footer.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+        flp.setMargins(dp(30), dp(6), dp(30), dp(20));
+        col.addView(footer, flp);
         return sv;
-    }
-
-    private void settingsDialog() {
-        String[] items = {"Sunucu listesini yenile", "Güncellemeleri kontrol et", "Bildirim ayarları", "Hakkında"};
-        new AlertDialog.Builder(this).setTitle("Ayarlar").setItems(items, (d, w) -> {
-            if (w == 0) loadServers(true);
-            else if (w == 1) Updater.check(this, true);
-            else if (w == 2) {
-                Intent i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS");
-                i.putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
-                startActivity(i);
-            } else showPage(3);
-        }).show();
     }
 
     // ---------------------------------------------------------------- servers
@@ -548,11 +633,17 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
             row.setOnClickListener(v -> select(key));
             countryList.addView(row);
             View div = new View(this);
-            div.setBackgroundColor(Color.argb(60, 30, 58, 110));
+            div.setBackgroundColor(Color.argb(70, 156, 116, 20));
             countryList.addView(div, new LinearLayout.LayoutParams(-1, dp(1)));
         }
-        selLabel.setText(AUTO.equals(selected) ? "⚡ En Hızlı  ✓" : "⚡ En Hızlı  ⌄");
-        selLabel.setTextColor(AUTO.equals(selected) ? HknViews.BLUE : TEXT);
+        boolean auto = AUTO.equals(selected);
+        autoRow.setTextColor(auto ? GOLD : TEXT);
+        autoRow.setText(auto ? "⚡  En Hızlı Sunucu (otomatik)  ✓" : "⚡  En Hızlı Sunucu (otomatik)");
+        if (auto) selName.setText("⚡ En Hızlı");
+        else selName.setText(ServerRepository.flag(servers.get(selected).get(0).countryCode) + "  " + selected);
+        GradientDrawable d = goldBox(20);
+        if (auto) d.setStroke(dp(2.4f), GOLD);
+        autoBtn.setBackground(d);
     }
 
     private void select(String key) {
@@ -563,6 +654,7 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         selected = key;
         prefs().edit().putString("country", key).apply();
         renderList();
+        if (pageServers.getVisibility() == View.VISIBLE) showPage(0);
     }
 
     private List<Server> candidatesFor(String key) {
@@ -648,7 +740,7 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
             pm.addProfile(p);
             ProfileManager.saveProfile(this, p);
             pm.saveProfileList(this);
-            VPNLaunchHelper.startOpenVpn(p, getBaseContext(), "HKN", true);
+            VPNLaunchHelper.startOpenVpn(p, getBaseContext(), "AKREX", true);
             ui.postDelayed(tryTimeout, TRY_TIMEOUT_MS);
         } catch (Exception e) {
             ui.post(() -> tryNext("Sunucu ayarı okunamadı"));
@@ -719,24 +811,35 @@ public class MainActivity extends Activity implements VpnStatus.StateListener {
         if (connected) {
             power.setState(HknViews.GREEN, "Bağlantıyı Kes", false);
             pillTitle.setText("Bağlandı • Güvendesin");
-            styledPill(HknViews.GREEN);
+            pillTitle.setTextColor(HknViews.GREEN);
         } else if (busy) {
             power.setState(HknViews.ORANGE, "Bağlanıyor…", true);
             pillTitle.setText("Bağlanıyor…");
-            styledPill(HknViews.ORANGE);
+            pillTitle.setTextColor(HknViews.ORANGE);
         } else {
-            power.setState(HknViews.GREEN, "Bağlan", false);
+            power.setState(GOLD, "Bağlan", false);
             pillTitle.setText(level == ConnectionStatus.LEVEL_NONETWORK ? "İnternet yok" : "Bağlantı hazır");
-            pillSub.setText("VPN'e bağlanmak için butona tıklayın");
-            styledPill(HknViews.GREEN);
+            pillTitle.setTextColor(GOLD);
+            pillSub.setText("Bağlanmak için butona dokun");
             connectedAt = 0;
+            tvTime.setText("00:00:00");
+            tvDown.setText("0.00");
+            tvUp.setText("0.00");
         }
     }
 
-    private void styledPill(int c) {
-        pill.setBackground(box(Color.argb(150, 4, 30, 20), c, 26));
-        pillTitle.setTextColor(c);
-        pillIcon.setColorFilter(c, PorterDuff.Mode.SRC_IN);
+    @Override
+    public void updateByteCount(long in, long out, long diffIn, long diffOut) {
+        long now = System.currentTimeMillis();
+        double sec = lastBytesAt == 0 ? 2 : Math.max(0.5, (now - lastBytesAt) / 1000.0);
+        lastBytesAt = now;
+        final String d = String.format(Locale.US, "%.2f", diffIn * 8 / sec / 1e6);
+        final String u = String.format(Locale.US, "%.2f", diffOut * 8 / sec / 1e6);
+        ui.post(() -> {
+            if (level != ConnectionStatus.LEVEL_CONNECTED) return;
+            tvDown.setText(d);
+            tvUp.setText(u);
+        });
     }
 
     // ---------------------------------------------------------------- history

@@ -55,7 +55,7 @@ public class Updater {
                         if (a.isFinishing()) return;
                         new AlertDialog.Builder(a)
                                 .setTitle("Güncelleme var")
-                                .setMessage("HKN VPN " + tag + " hazır. Şimdi güncellensin mi?\n(Uygulamayı silmene gerek yok.)")
+                                .setMessage("AKREX VPN " + tag + " hazır. Şimdi güncellensin mi?\n(Uygulamayı silmene gerek yok.)")
                                 .setPositiveButton("Güncelle", (d, w) -> download(a, fUrl))
                                 .setNegativeButton("Sonra", null)
                                 .show();
@@ -82,7 +82,7 @@ public class Updater {
     @SuppressWarnings("deprecation")
     static void download(Activity a, String url) {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(a, "HKN VPN'e 'uygulama yükleme' izni ver, sonra tekrar Güncelle'ye bas", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, "AKREX VPN'e 'uygulama yükleme' izni ver, sonra tekrar Güncelle'ye bas", Toast.LENGTH_LONG).show();
             a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + a.getPackageName())));
             return;
@@ -98,7 +98,7 @@ public class Updater {
             try {
                 File dir = new File(a.getCacheDir(), "updates");
                 dir.mkdirs();
-                File out = new File(dir, "HKN-VPN.apk");
+                File out = new File(dir, "AKREX-VPN.apk");
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setInstanceFollowRedirects(true);
                 c.setConnectTimeout(15000);

@@ -43,17 +43,17 @@ jobs:
           gradle --no-daemon :main:assembleSkeletonOvpn2Release \
             -PkeystoreO2File="$GITHUB_WORKSPACE/byhkn.keystore" \
             -PkeystoreO2Password=byhkn123 -PkeystoreO2Alias=byhkn -PkeystoreO2AliasPassword=byhkn123
-          cp $(find main/build/outputs/apk -name "*.apk" | head -1) "$GITHUB_WORKSPACE/HKN-VPN.apk"
+          cp $(find main/build/outputs/apk -name "*.apk" | head -1) "$GITHUB_WORKSPACE/AKREX-VPN.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HKN-VPN-apk
-          path: HKN-VPN.apk
+          name: AKREX-VPN-apk
+          path: AKREX-VPN.apk
 
       - name: Release olarak yayınla
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ env.VERSION_CODE }}
-          name: HKN VPN v1.0.${{ env.VERSION_CODE }}
+          name: AKREX VPN v1.0.${{ env.VERSION_CODE }}
           make_latest: true
-          files: HKN-VPN.apk
+          files: AKREX-VPN.apk

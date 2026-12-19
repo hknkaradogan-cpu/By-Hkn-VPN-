@@ -1,4 +1,4 @@
-# By-Hkn VPN
+# AKREX VPN
 
 Tamamen ücretsiz, reklamsız, kişisel kullanım için Android VPN uygulaması.
 
