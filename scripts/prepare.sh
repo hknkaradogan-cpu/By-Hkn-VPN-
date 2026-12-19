@@ -30,14 +30,26 @@ cat > "$ENGINE/build.gradle.kts" <<'EOF'
 plugins { alias(libs.plugins.android.application) apply false }
 EOF
 
+# Version number = number of commits (grows with every change -> in-place updates)
+VERSION_CODE="${VERSION_CODE:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)}"
+echo "versionCode $VERSION_CODE"
+
+# Keep the VPN notification visible in the status bar and shade (was minimised)
+sed -i 's/NOTIFICATION_CHANNEL_BG_ID = "openvpn_bg"/NOTIFICATION_CHANNEL_BG_ID = "hkn_vpn_on"/' \
+  "$ENGINE/main/src/main/java/de/blinkt/openvpn/core/OpenVPNService.java"
+sed -i 's/name, NotificationManager.IMPORTANCE_MIN)/name, NotificationManager.IMPORTANCE_LOW)/' \
+  "$ENGINE/main/src/main/java/de/blinkt/openvpn/core/ICSOpenVPNApplication.java"
+
 # App id, version, phone CPUs only
-python3 - "$ENGINE/main/build.gradle.kts" <<'EOF'
+python3 - "$ENGINE/main/build.gradle.kts" "$VERSION_CODE" <<'EOF'
 import sys,re
-p=sys.argv[1]; s=open(p).read()
-if 'com.byhkn.vpn' not in s:
+p=sys.argv[1]; vc=sys.argv[2]; s=open(p).read()
+if True:
+    s=re.sub(r'\n        applicationId = "com.byhkn.vpn"\n','\n',s)
+    s=re.sub(r'\n        ndk \{ abiFilters[^\n]*\n','\n',s)
     s=s.replace('        minSdk = 23\n','        applicationId = "com.byhkn.vpn"\n        minSdk = 23\n        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }\n',1)
-    s=re.sub(r'versionCode = \d+','versionCode = 1',s,1)
-    s=re.sub(r'versionName = "[^"]*"','versionName = "1.0"',s,1)
+    s=re.sub(r'versionCode = \d+','versionCode = %s' % vc,s,1)
+    s=re.sub(r'versionName = "[^"]*"','versionName = "1.0.%s"' % vc,s,1)
     s=s.replace('versionNameSuffix = "-o2"','')
 open(p,'w').write(s)
 EOF

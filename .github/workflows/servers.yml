@@ -1,0 +1,28 @@
+name: Sunucu listesini güncelle
+
+# Copies the free VPN Gate server list to the "servers" branch every 2 hours,
+# so the app can download it from GitHub (works on mobile data too).
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Listeyi indir
+        run: |
+          curl -fsSL --retry 3 -m 60 https://www.vpngate.net/api/iphone/ -o servers.csv \
+            || curl -fsSL --retry 3 -m 60 http://www.vpngate.net/api/iphone/ -o servers.csv
+          grep -q OpenVPN_ConfigData_Base64 servers.csv
+          ls -la servers.csv
+      - name: servers dalına yaz
+        run: |
+          git init -q -b servers repo && mv servers.csv repo/ && cd repo
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add servers.csv && git commit -qm "Sunucu listesi $(date -u +%F' '%H:%M)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" servers

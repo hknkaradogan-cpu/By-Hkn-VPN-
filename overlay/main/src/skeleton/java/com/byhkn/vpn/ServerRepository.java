@@ -24,6 +24,9 @@ import java.util.TreeMap;
 public class ServerRepository {
 
     private static final String[] SOURCES = {
+            // GitHub mirror (updated by the repo every 2 hours) - works on mobile data too
+            "https://raw.githubusercontent.com/hknkaradogan-cpu/By-Hkn-VPN-/servers/servers.csv",
+            "https://cdn.jsdelivr.net/gh/hknkaradogan-cpu/By-Hkn-VPN-@servers/servers.csv",
             "https://www.vpngate.net/api/iphone/",
             "http://www.vpngate.net/api/iphone/",
     };
@@ -85,6 +88,12 @@ public class ServerRepository {
                 s.configBase64 = f[14];
                 if (s.configBase64.length() < 100 || s.country.isEmpty())
                     continue;
+                try {
+                    String cfg = new String(android.util.Base64.decode(s.configBase64, android.util.Base64.DEFAULT), StandardCharsets.UTF_8);
+                    s.tcp = cfg.contains("\nproto tcp");
+                } catch (Exception ignored) {
+                }
+                s.country = turkishName(s.countryCode, s.country);
                 byCountry.computeIfAbsent(s.country, k -> new ArrayList<>()).add(s);
             } catch (Exception ignored) {
             }
@@ -92,7 +101,7 @@ public class ServerRepository {
         LinkedHashMap<String, List<Server>> out = new LinkedHashMap<>();
         for (Map.Entry<String, List<Server>> e : byCountry.entrySet()) {
             List<Server> l = e.getValue();
-            Collections.sort(l, (a, b) -> Long.compare(b.score, a.score));
+            Collections.sort(l, (a, b) -> a.tcp != b.tcp ? (a.tcp ? -1 : 1) : Long.compare(b.score, a.score));
             out.put(e.getKey(), l);
         }
         return out;
@@ -133,6 +142,23 @@ public class ServerRepository {
         while ((n = in.read(buf)) > 0)
             bo.write(buf, 0, n);
         return bo.toString("UTF-8");
+    }
+
+    static String turkishName(String cc, String fallback) {
+        try {
+            String n = new java.util.Locale("", cc).getDisplayCountry(new java.util.Locale("tr"));
+            if (n != null && !n.isEmpty() && !n.equalsIgnoreCase(cc)) return n;
+        } catch (Exception ignored) {
+        }
+        return fallback;
+    }
+
+    /** Signal level 1..4 from speed and ping. */
+    public static int signal(Server s) {
+        long mbps = s.speed / 1_000_000;
+        int lv = mbps > 100 ? 4 : mbps > 40 ? 3 : mbps > 10 ? 2 : 1;
+        if (s.ping > 150 && lv > 1) lv--;
+        return lv;
     }
 
     /** Country code (e.g. "JP") to flag emoji. */

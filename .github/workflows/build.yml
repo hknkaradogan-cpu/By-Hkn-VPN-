@@ -13,23 +13,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: android-actions/setup-android@v3
-
-      - name: SDK / NDK
-        run: sudo apt-get update && sudo apt-get install -y swig && sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.14904198" "cmake;3.31.6"
+      - name: SDK / NDK / SWIG
+        run: |
+          sudo apt-get update && sudo apt-get install -y swig
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.14904198" "cmake;3.22.1" "cmake;3.31.6"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.1'
 
       - name: Motoru hazırla
-        run: scripts/prepare.sh "$GITHUB_WORKSPACE/build/engine"
+        run: |
+          echo "VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          scripts/prepare.sh "$GITHUB_WORKSPACE/build/engine"
 
       - name: APK derle
         working-directory: build/engine
@@ -38,16 +43,17 @@ jobs:
           gradle --no-daemon :main:assembleSkeletonOvpn2Release \
             -PkeystoreO2File="$GITHUB_WORKSPACE/byhkn.keystore" \
             -PkeystoreO2Password=byhkn123 -PkeystoreO2Alias=byhkn -PkeystoreO2AliasPassword=byhkn123
-          cp $(find main/build/outputs/apk -name "*.apk" | head -1) "$GITHUB_WORKSPACE/By-Hkn-VPN.apk"
+          cp $(find main/build/outputs/apk -name "*.apk" | head -1) "$GITHUB_WORKSPACE/HKN-VPN.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: By-Hkn-VPN-apk
-          path: By-Hkn-VPN.apk
+          name: HKN-VPN-apk
+          path: HKN-VPN.apk
 
       - name: Release olarak yayınla
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: By-Hkn VPN v1.0.${{ github.run_number }}
-          files: By-Hkn-VPN.apk
+          tag_name: v1.0.${{ env.VERSION_CODE }}
+          name: HKN VPN v1.0.${{ env.VERSION_CODE }}
+          make_latest: true
+          files: HKN-VPN.apk

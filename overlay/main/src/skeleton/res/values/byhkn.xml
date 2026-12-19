@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app">By-Hkn VPN</string>
-    <color name="hkn_bg">#0B1020</color>
-    <color name="hkn_card">#151C33</color>
+    <string name="app">HKN VPN</string>
+    <color name="hkn_bg">#020B22</color>
+    <color name="hkn_card">#0B1733</color>
     <color name="hkn_accent">#00D18F</color>
     <color name="hkn_red">#FF4D5E</color>
     <color name="hkn_text">#EAF0FF</color>
